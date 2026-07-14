@@ -1,0 +1,16 @@
+# Secrets
+.env
+backend/.env
+*.key
+# Flutter
+.dart_tool/
+.flutter-plugins*
+.packages
+build/
+apps/flutter/android/.gradle/
+apps/flutter/ios/Pods/
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
