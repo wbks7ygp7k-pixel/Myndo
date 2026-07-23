@@ -2,16 +2,29 @@ name: myndo
 publish_to: none
 description: Myndo Alpha mobile application
 version: 0.1.0+1
+
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: ">=3.4.0 <4.0.0"
+
 dependencies:
   flutter:
     sdk: flutter
+
   http: ^1.2.2
   shared_preferences: ^2.3.2
+
+  isar_community: ^3.3.2
+  isar_community_flutter_libs: ^3.3.2
+  path_provider: ^2.1.5
+
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
   flutter_lints: ^5.0.0
+  build_runner: ^2.4.15
+  isar_community_generator: ^3.3.2
+
 flutter:
   uses-material-design: true

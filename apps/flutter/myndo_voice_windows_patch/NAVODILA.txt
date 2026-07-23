@@ -1,0 +1,10 @@
+MYNDO — WINDOWS GLASOVNO TIPKANJE
+
+1. Zapri Myndo.
+2. Vsebino ZIP-a kopiraj v mapo apps\flutter in potrdi zamenjavo datotek.
+3. Dvoklikni run_myndo.bat.
+4. Ko se Myndo odpre, preveri, da je jezik tipkovnice Slovenščina (SLV).
+5. Klikni Govori. Odpre se Windows glasovno tipkanje in besedilo se piše neposredno v Myndo.
+6. Klikni Ustavi ali mikrofon v Windows vrstici.
+
+Ta popravek ne uporablja več nestabilnega speech_to_text vtičnika za Windows.

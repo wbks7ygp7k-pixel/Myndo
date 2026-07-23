@@ -1,0 +1,392 @@
+import 'package:flutter/material.dart';
+
+import '../models/loom_item.dart';
+import '../models/memory_item.dart';
+import '../services/loom_service.dart';
+import '../services/memory_service.dart';
+import '../services/voice_service.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _inputFocusNode = FocusNode();
+
+  final LoomService _loom = LoomService(
+    baseUrl: const String.fromEnvironment(
+      'MYNDO_API_URL',
+      defaultValue: 'http://10.0.2.2:8787',
+    ),
+  );
+
+  final MemoryService _memory = MemoryService.instance;
+  final VoiceService _voice = VoiceService.instance;
+
+  List<LoomItem> _preview = [];
+  List<MemoryItem> _saved = [];
+
+  bool _loading = false;
+  bool _saving = false;
+  bool _openingVoiceTyping = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedMemories();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _inputFocusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSavedMemories() async {
+    try {
+      final memories = await _memory.getAllMemories();
+
+      memories.sort(
+        (a, b) => b.createdAt.compareTo(a.createdAt),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _saved = memories;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = 'Shranjeni podatki se niso mogli naložiti: $e';
+      });
+    }
+  }
+
+  Future<void> _startVoiceTyping() async {
+    if (_openingVoiceTyping) return;
+
+    setState(() {
+      _openingVoiceTyping = true;
+      _error = null;
+    });
+
+    try {
+      _inputFocusNode.requestFocus();
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await _voice.openWindowsVoiceTyping();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Govori v slovenščini. Za konec znova klikni mikrofon v Windows vrstici.',
+          ),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _openingVoiceTyping = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _analyze() async {
+    final text = _controller.text.trim();
+
+    if (text.isEmpty) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final result = await _loom.analyze(text);
+
+      if (!mounted) return;
+
+      setState(() {
+        _preview = result.items;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    if (_preview.isEmpty || _saving) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      final now = DateTime.now();
+
+      final memories = _preview.map((item) {
+        final details = <String>[
+          if (item.date != null && item.date!.isNotEmpty) item.date!,
+          if (item.time != null && item.time!.isNotEmpty) item.time!,
+          if (item.listName != null && item.listName!.isNotEmpty)
+            item.listName!,
+          if (item.items.isNotEmpty) item.items.join(', '),
+        ];
+
+        return MemoryItem()
+          ..title = item.title
+          ..type = item.type
+          ..description = details.isEmpty ? null : details.join(' · ')
+          ..importance = 50
+          ..createdAt = now
+          ..updatedAt = now;
+      }).toList();
+
+      for (final memory in memories) {
+        await _memory.saveMemory(memory);
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _saved.insertAll(0, memories);
+        _preview = [];
+        _controller.clear();
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = 'Shranjevanje ni uspelo: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('MYNDO'),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('ALPHA 0.1'),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text(
+            'Odloži misel.',
+            style: TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text('Myndo jo bo razumel in uredil.'),
+          const SizedBox(height: 18),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _controller,
+                    focusNode: _inputFocusNode,
+                    minLines: 3,
+                    maxLines: 6,
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      hintText:
+                          'Npr. V petek ob treh imam zobozdravnika, potem pa moram še v lekarno.',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _openingVoiceTyping
+                            ? null
+                            : _startVoiceTyping,
+                        icon: Icon(
+                          _openingVoiceTyping
+                              ? Icons.hourglass_top
+                              : Icons.mic,
+                        ),
+                        label: Text(
+                          _openingVoiceTyping ? 'Odpiram …' : 'Govori',
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _loading ? null : _analyze,
+                        icon: const Icon(Icons.auto_awesome),
+                        label: Text(
+                          _loading
+                              ? 'LOOM razmišlja …'
+                              : 'Naj Myndo razume',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                _error!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
+          if (_preview.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const Text(
+              'Myndo je razumel',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            ..._preview.map(
+              (item) => _PreviewItemCard(item: item),
+            ),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(
+                _saving ? 'Shranjujem …' : 'Potrdi in shrani',
+              ),
+            ),
+          ],
+          const SizedBox(height: 26),
+          const Text(
+            'Shranjeno',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (_saved.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text('Še nobene shranjene misli.'),
+              ),
+            ),
+          ..._saved.map(
+            (item) => _MemoryItemCard(item: item),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewItemCard extends StatelessWidget {
+  const _PreviewItemCard({
+    required this.item,
+  });
+
+  final LoomItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [
+      item.type,
+      item.date,
+      item.time,
+      item.listName,
+    ]
+        .whereType<String>()
+        .where((value) => value.isNotEmpty)
+        .join(' · ');
+
+    final subtitleParts = <String>[
+      if (details.isNotEmpty) details,
+      if (item.items.isNotEmpty) item.items.join(', '),
+    ];
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ListTile(
+        leading: const CircleAvatar(
+          child: Icon(Icons.auto_awesome),
+        ),
+        title: Text(item.title),
+        subtitle: subtitleParts.isEmpty
+            ? null
+            : Text(subtitleParts.join('\n')),
+      ),
+    );
+  }
+}
+
+class _MemoryItemCard extends StatelessWidget {
+  const _MemoryItemCard({
+    required this.item,
+  });
+
+  final MemoryItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitleParts = <String>[
+      item.type,
+      if (item.description != null && item.description!.isNotEmpty)
+        item.description!,
+    ];
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ListTile(
+        leading: const CircleAvatar(
+          child: Icon(Icons.check),
+        ),
+        title: Text(item.title),
+        subtitle: Text(subtitleParts.join('\n')),
+      ),
+    );
+  }
+}

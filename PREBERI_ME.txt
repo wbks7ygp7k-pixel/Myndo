@@ -1,0 +1,19 @@
+MYNDO - WINDOWS VOICE SPRINT
+
+1. Zapri Myndo.
+2. Vsebino tega ZIP-a kopiraj v glavno mapo:
+   C:\Users\denis.DESKTOP-67VESDL\Desktop\myndo_alpha_0_1
+3. Potrdi zdruzevanje map in zamenjavo datotek.
+4. Dvoklikni ZAZENI_MYNDO.bat.
+5. Ko se Myndo odpre, klikni Govori.
+
+Kaj je spremenjeno:
+- odstranjen je nezanesljivi paket speech_to_text za Windows;
+- gumb Govori fokusira vnosno polje in odpre Windows Voice Typing (Win + H);
+- Windows nato zapisuje govor neposredno v Myndo;
+- zagonska datoteka ostane odprta ob napaki.
+
+Pomembno:
+- v opravilni vrstici naj bo izbran slovenski jezik (SLV);
+- internet mora biti vklopljen, ker Windows Voice Typing uporablja spletno prepoznavanje;
+- prvi test: reci "Danes je lep dan".
