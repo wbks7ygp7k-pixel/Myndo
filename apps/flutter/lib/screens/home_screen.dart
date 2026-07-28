@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/classification.dart';
 import '../models/loom_item.dart';
 import '../models/memory_item.dart';
 import '../services/loom_service.dart';
@@ -161,13 +162,8 @@ class _HomeScreenState extends State<HomeScreen> {
           if (item.items.isNotEmpty) item.items.join(', '),
         ];
 
-        return MemoryItem()
-          ..title = item.title
-          ..type = item.type
-          ..description = details.isEmpty ? null : details.join(' · ')
-          ..importance = 50
-          ..createdAt = now
-          ..updatedAt = now;
+        return MemoryItem.fromLoomItem(item, timestamp: now)
+          ..description = details.isEmpty ? null : details.join(' · ');
       }).toList();
 
       for (final memory in memories) {
@@ -244,13 +240,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     runSpacing: 10,
                     children: [
                       OutlinedButton.icon(
-                        onPressed: _openingVoiceTyping
-                            ? null
-                            : _startVoiceTyping,
+                        onPressed:
+                            _openingVoiceTyping ? null : _startVoiceTyping,
                         icon: Icon(
-                          _openingVoiceTyping
-                              ? Icons.hourglass_top
-                              : Icons.mic,
+                          _openingVoiceTyping ? Icons.hourglass_top : Icons.mic,
                         ),
                         label: Text(
                           _openingVoiceTyping ? 'Odpiram …' : 'Govori',
@@ -260,9 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         onPressed: _loading ? null : _analyze,
                         icon: const Icon(Icons.auto_awesome),
                         label: Text(
-                          _loading
-                              ? 'LOOM razmišlja …'
-                              : 'Naj Myndo razume',
+                          _loading ? 'LOOM razmišlja …' : 'Naj Myndo razume',
                         ),
                       ),
                     ],
@@ -290,9 +281,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            ..._preview.map(
-              (item) => _PreviewItemCard(item: item),
-            ),
+            ..._preview.asMap().entries.map(
+                  (entry) => LoomPreviewCard(
+                    item: entry.value,
+                    onClassificationChanged: (classification) {
+                      setState(() {
+                        _preview[entry.key] =
+                            entry.value.copyWith(type: classification);
+                      });
+                    },
+                  ),
+                ),
             FilledButton(
               onPressed: _saving ? null : _save,
               child: Text(
@@ -324,28 +323,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _PreviewItemCard extends StatelessWidget {
-  const _PreviewItemCard({
+class LoomPreviewCard extends StatelessWidget {
+  const LoomPreviewCard({
+    super.key,
     required this.item,
+    this.onClassificationChanged,
   });
 
   final LoomItem item;
+  final ValueChanged<Classification>? onClassificationChanged;
 
   @override
   Widget build(BuildContext context) {
     final details = [
-      item.type,
       item.date,
       item.time,
       item.listName,
-    ]
-        .whereType<String>()
-        .where((value) => value.isNotEmpty)
-        .join(' · ');
+    ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
 
     final subtitleParts = <String>[
       if (details.isNotEmpty) details,
-      if (item.items.isNotEmpty) item.items.join(', '),
+      '${(item.confidence * 100).round()} % zanesljivost',
+      if (item.people.isNotEmpty) 'Osebe: ${item.people.join(', ')}',
+      if (item.items.isNotEmpty) 'Elementi: ${item.items.join(', ')}',
     ];
 
     return Card(
@@ -355,9 +355,37 @@ class _PreviewItemCard extends StatelessWidget {
           child: Icon(Icons.auto_awesome),
         ),
         title: Text(item.title),
-        subtitle: subtitleParts.isEmpty
-            ? null
-            : Text(subtitleParts.join('\n')),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DropdownButton<Classification>(
+              value: item.type,
+              isExpanded: true,
+              onChanged: onClassificationChanged == null
+                  ? null
+                  : (value) {
+                      if (value != null) onClassificationChanged!(value);
+                    },
+              items: Classification.values
+                  .map(
+                    (classification) => DropdownMenuItem(
+                      value: classification,
+                      child: Text(classification.label),
+                    ),
+                  )
+                  .toList(),
+            ),
+            if (item.needsConfirmation)
+              Text(
+                'Preveri pred shranjevanjem',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            if (subtitleParts.isNotEmpty) Text(subtitleParts.join('\n')),
+          ],
+        ),
       ),
     );
   }
@@ -373,7 +401,13 @@ class _MemoryItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subtitleParts = <String>[
-      item.type,
+      item.classification.label,
+      '${(item.confidence * 100).round()} % zanesljivost',
+      if (item.needsConfirmation) 'Potrebna je potrditev',
+      if (item.people.isNotEmpty) 'Osebe: ${item.people.join(', ')}',
+      if (item.date?.isNotEmpty ?? false) 'Datum: ${item.date}',
+      if (item.time?.isNotEmpty ?? false) 'Čas: ${item.time}',
+      if (item.items.isNotEmpty) 'Elementi: ${item.items.join(', ')}',
       if (item.description != null && item.description!.isNotEmpty)
         item.description!,
     ];

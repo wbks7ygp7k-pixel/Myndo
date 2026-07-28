@@ -9,7 +9,8 @@ class LoomResult {
 }
 
 class LoomService {
-  LoomService({required this.baseUrl, http.Client? client}) : _client = client ?? http.Client();
+  LoomService({required this.baseUrl, http.Client? client})
+      : _client = client ?? http.Client();
   final String baseUrl;
   final http.Client _client;
 
@@ -22,7 +23,8 @@ class LoomService {
         )
         .timeout(const Duration(seconds: 45));
 
-    final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final body =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     if (response.statusCode != 200) {
       throw Exception(body['error'] ?? 'LOOM request failed.');
     }

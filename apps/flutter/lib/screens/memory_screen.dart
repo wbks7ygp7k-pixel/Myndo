@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/classification.dart';
 import '../models/memory_item.dart';
 import '../services/memory_service.dart';
 
@@ -13,11 +14,11 @@ class MemoryScreen extends StatefulWidget {
 class _MemoryScreenState extends State<MemoryScreen> {
   final MemoryService _memory = MemoryService.instance;
 
-  final TextEditingController _searchController =
-      TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   List<MemoryItem> _memories = [];
   List<MemoryItem> _filtered = [];
+  Classification? _selectedClassification;
 
   bool _loading = true;
 
@@ -49,23 +50,18 @@ class _MemoryScreenState extends State<MemoryScreen> {
     });
   }
 
-  void _filter(String value) {
-    final query = value.toLowerCase().trim();
-
-    if (query.isEmpty) {
-      setState(() {
-        _filtered = List.from(_memories);
-      });
-      return;
-    }
-
+  void _filter([String? value]) {
+    final query = (value ?? _searchController.text).toLowerCase().trim();
     setState(() {
       _filtered = _memories.where((memory) {
-        return memory.title.toLowerCase().contains(query) ||
-            (memory.description ?? "")
-                .toLowerCase()
-                .contains(query) ||
-            memory.type.toLowerCase().contains(query);
+        final matchesClassification = _selectedClassification == null ||
+            memory.classification == _selectedClassification;
+        final matchesQuery = query.isEmpty ||
+            memory.title.toLowerCase().contains(query) ||
+            (memory.description ?? '').toLowerCase().contains(query) ||
+            memory.classification.label.toLowerCase().contains(query) ||
+            (memory.originalText ?? '').toLowerCase().contains(query);
+        return matchesClassification && matchesQuery;
       }).toList();
     });
   }
@@ -129,10 +125,35 @@ class _MemoryScreenState extends State<MemoryScreen> {
                       prefixIcon: const Icon(Icons.search),
                       hintText: "Poišči spomin...",
                       border: OutlineInputBorder(
-                        borderRadius:
-                            BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: DropdownButtonFormField<Classification?>(
+                    initialValue: _selectedClassification,
+                    decoration: const InputDecoration(
+                      labelText: 'Klasifikacija',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<Classification?>(
+                        value: null,
+                        child: Text('Vse klasifikacije'),
+                      ),
+                      ...Classification.values.map(
+                        (classification) => DropdownMenuItem<Classification?>(
+                          value: classification,
+                          child: Text(classification.label),
+                        ),
+                      ),
+                    ],
+                    onChanged: (classification) {
+                      _selectedClassification = classification;
+                      _filter();
+                    },
                   ),
                 ),
                 Expanded(
@@ -149,8 +170,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                             final memory = _filtered[index];
 
                             return Card(
-                              margin:
-                                  const EdgeInsets.symmetric(
+                              margin: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 6,
                               ),
@@ -165,14 +185,13 @@ class _MemoryScreenState extends State<MemoryScreen> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(memory.type),
+                                    Text(memory.classification.label),
                                     IconButton(
                                       icon: const Icon(
                                         Icons.delete_outline,
                                         color: Colors.red,
                                       ),
-                                      onPressed: () =>
-                                          _deleteMemory(memory),
+                                      onPressed: () => _deleteMemory(memory),
                                     ),
                                   ],
                                 ),
