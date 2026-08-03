@@ -45,3 +45,18 @@ flutter run --dart-define=MYNDO_API_URL=http://10.0.2.2:8787
 ## Varnost
 
 OpenAI API ključ je samo v `backend/.env`. Nikoli ga ne vstavljaj v Flutter ali spletno aplikacijo in ga ne objavi na GitHubu.
+
+## Izbira AI ponudnika
+
+Gemini je privzeti ponudnik. V `backend/.env` nastavi:
+
+```dotenv
+AI_PROVIDER=gemini
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-3.6-flash
+```
+
+OpenAI ostane na voljo z `AI_PROVIDER=openai`, `OPENAI_API_KEY=...` in
+`OPENAI_MODEL=gpt-5-mini`. Po spremembi konfiguracije ponovno zaženi backend.
+Aktivni ponudnik in model sta vidna na `/health`; API ključ se nikoli ne vrača
+ali izpisuje.

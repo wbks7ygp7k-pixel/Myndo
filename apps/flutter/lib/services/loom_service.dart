@@ -1,4 +1,6 @@
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/loom_item.dart';
 
@@ -15,16 +17,19 @@ class LoomService {
   final http.Client _client;
 
   Future<LoomResult> analyze(String text) async {
+    final url = Uri.parse('$baseUrl/api/loom/analyze');
+    debugPrint('LOOM request URL: $url');
     final response = await _client
         .post(
-          Uri.parse('$baseUrl/api/loom/analyze'),
+          url,
           headers: {'content-type': 'application/json'},
           body: jsonEncode({'text': text, 'timezone': 'Europe/Ljubljana'}),
         )
         .timeout(const Duration(seconds: 45));
 
-    final body =
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final rawBody = utf8.decode(response.bodyBytes);
+    debugPrint('LOOM response status: ${response.statusCode}');
+    final body = jsonDecode(rawBody) as Map<String, dynamic>;
     if (response.statusCode != 200) {
       throw Exception(body['error'] ?? 'LOOM request failed.');
     }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/api_config.dart';
 import '../models/classification.dart';
 import '../models/loom_item.dart';
 import '../models/memory_item.dart';
@@ -19,10 +20,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final FocusNode _inputFocusNode = FocusNode();
 
   final LoomService _loom = LoomService(
-    baseUrl: const String.fromEnvironment(
-      'MYNDO_API_URL',
-      defaultValue: 'http://10.0.2.2:8787',
-    ),
+    baseUrl: ApiConfig.baseUrl,
   );
 
   final MemoryService _memory = MemoryService.instance;
