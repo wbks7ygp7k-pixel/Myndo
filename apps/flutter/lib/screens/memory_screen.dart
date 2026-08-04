@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/classification.dart';
 import '../models/memory_item.dart';
+import '../models/search_result.dart';
+import '../services/memory_search_service.dart';
 import '../services/memory_service.dart';
 import 'memory_detail_screen.dart';
 
@@ -14,14 +16,16 @@ class MemoryScreen extends StatefulWidget {
 
 class _MemoryScreenState extends State<MemoryScreen> {
   final MemoryService _memory = MemoryService.instance;
-
+  late final MemorySearchService _search = MemorySearchService(_memory.graph);
   final TextEditingController _searchController = TextEditingController();
 
   List<MemoryItem> _memories = [];
   List<MemoryItem> _filtered = [];
+  List<SearchResult> _results = [];
   Classification? _selectedClassification;
-
   bool _loading = true;
+  bool _searching = false;
+  int _searchGeneration = 0;
 
   @override
   void initState() {
@@ -37,13 +41,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
 
   Future<void> _load() async {
     final list = await _memory.getAllMemories();
-
-    list.sort(
-      (a, b) => b.createdAt.compareTo(a.createdAt),
-    );
-
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     if (!mounted) return;
-
     setState(() {
       _memories = list;
       _filtered = List.from(list);
@@ -51,70 +50,76 @@ class _MemoryScreenState extends State<MemoryScreen> {
     });
   }
 
-  void _filter([String? value]) {
-    final query = (value ?? _searchController.text).toLowerCase().trim();
+  Future<void> _filter([String? value]) async {
+    final query = (value ?? _searchController.text).trim();
+    final generation = ++_searchGeneration;
+    if (query.isNotEmpty) {
+      setState(() => _searching = true);
+      final results = await _search.search(query);
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _results = results.where((result) {
+          return _selectedClassification == null ||
+              result.type == _selectedClassification!.name;
+        }).toList();
+        _searching = false;
+      });
+      return;
+    }
+
     setState(() {
+      _results = [];
+      _searching = false;
       _filtered = _memories.where((memory) {
-        final matchesClassification = _selectedClassification == null ||
+        return _selectedClassification == null ||
             memory.classification == _selectedClassification;
-        final matchesQuery = query.isEmpty ||
-            memory.title.toLowerCase().contains(query) ||
-            (memory.description ?? '').toLowerCase().contains(query) ||
-            memory.classification.label.toLowerCase().contains(query) ||
-            (memory.originalText ?? '').toLowerCase().contains(query);
-        return matchesClassification && matchesQuery;
       }).toList();
     });
+  }
+
+  void _useSuggestion(String suggestion) {
+    _searchController.text = suggestion;
+    _searchController.selection = TextSelection.collapsed(
+      offset: suggestion.length,
+    );
+    _filter(suggestion);
   }
 
   Future<void> _deleteMemory(MemoryItem memory) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text("Izbriši spomin"),
-        content: Text(
-          "Ali želiš izbrisati '${memory.title}'?",
-        ),
+        title: const Text('Izbriši spomin'),
+        content: Text("Ali želiš izbrisati '${memory.title}'?"),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text("Prekliči"),
+            child: const Text('Prekliči'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text("Izbriši"),
+            child: const Text('Izbriši'),
           ),
         ],
       ),
     );
-
     if (confirm != true) return;
 
     await _memory.deleteMemory(memory.id);
-
     await _load();
-
-    _filter(_searchController.text);
-
+    await _filter(_searchController.text);
     if (!mounted) return;
-
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Spomin je izbrisan."),
-      ),
+      const SnackBar(content: Text('Spomin je izbrisan.')),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Memory Engine"),
-      ),
+      appBar: AppBar(title: const Text('Memory Engine')),
       body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
                 Padding(
@@ -124,13 +129,24 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     onChanged: _filter,
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search),
-                      hintText: "Poišči spomin...",
+                      suffixIcon: _searchController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Počisti iskanje',
+                              onPressed: () {
+                                _searchController.clear();
+                                _filter('');
+                              },
+                              icon: const Icon(Icons.clear),
+                            ),
+                      hintText: 'Išči po pomenu ...',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                   ),
                 ),
+                SearchSuggestions(onSelected: _useSuggestion),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: DropdownButtonFormField<Classification?>(
@@ -157,59 +173,164 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     },
                   ),
                 ),
-                Expanded(
-                  child: _filtered.isEmpty
-                      ? const Center(
-                          child: Text(
-                            "Ni najdenih spominov.",
-                            style: TextStyle(fontSize: 18),
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: _filtered.length,
-                          itemBuilder: (context, index) {
-                            final memory = _filtered[index];
+                Expanded(child: _buildResults()),
+              ],
+            ),
+    );
+  }
 
-                            return Card(
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              child: ListTile(
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => MemoryDetailScreen(
-                                      memory: memory,
-                                    ),
-                                  ),
-                                ),
-                                leading: const CircleAvatar(
-                                  child: Icon(Icons.memory),
-                                ),
-                                title: Text(memory.title),
-                                subtitle: Text(
-                                  memory.description ?? "",
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(memory.classification.label),
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.delete_outline,
-                                        color: Colors.red,
-                                      ),
-                                      onPressed: () => _deleteMemory(memory),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+  Widget _buildResults() {
+    if (_searching) return const Center(child: CircularProgressIndicator());
+    final hasQuery = _searchController.text.trim().isNotEmpty;
+    final itemCount = hasQuery ? _results.length : _filtered.length;
+    if (itemCount == 0) {
+      return const Center(
+        child: Text('Ni najdenih spominov.', style: TextStyle(fontSize: 18)),
+      );
+    }
+    return ListView.builder(
+      itemCount: itemCount,
+      itemBuilder: (context, index) {
+        if (hasQuery) {
+          final result = _results[index];
+          final memory = _memories.firstWhere(
+            (memory) => memory.id == result.memoryId,
+          );
+          return SearchResultCard(
+            result: result,
+            onTap: () => _openDetails(memory),
+            onDelete: () => _deleteMemory(memory),
+          );
+        }
+        final memory = _filtered[index];
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: ListTile(
+            onTap: () => _openDetails(memory),
+            leading: const CircleAvatar(child: Icon(Icons.memory)),
+            title: Text(memory.title),
+            subtitle: Text(memory.description ?? ''),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(memory.classification.label),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  onPressed: () => _deleteMemory(memory),
                 ),
               ],
             ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openDetails(MemoryItem memory) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MemoryDetailScreen(memory: memory),
+      ),
+    );
+  }
+}
+
+class SearchSuggestions extends StatelessWidget {
+  const SearchSuggestions({super.key, required this.onSelected});
+
+  static const suggestions = [
+    'Kaj vem o Ani?',
+    'Kaj moram kupiti?',
+    'Prihajajoči dogodki',
+    'Moji osebni spomini',
+  ];
+
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Predlogi za iskanje',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: suggestions
+                .map(
+                  (suggestion) => ActionChip(
+                    label: Text(suggestion),
+                    onPressed: () => onSelected(suggestion),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SearchResultCard extends StatelessWidget {
+  const SearchResultCard({
+    super.key,
+    required this.result,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final SearchResult result;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final dateTime = [
+      if (result.date?.isNotEmpty ?? false) result.date!,
+      if (result.time?.isNotEmpty ?? false) result.time!,
+    ].join(' · ');
+    final reasons = [...result.matchedEntities, ...result.matchedTerms];
+    final reasonText = reasons.isEmpty
+        ? Classification.fromValue(result.type).label
+        : reasons.join(', ');
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: ListTile(
+        onTap: onTap,
+        leading: const CircleAvatar(child: Icon(Icons.manage_search)),
+        title: Text(result.title),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(result.snippet),
+            const SizedBox(height: 4),
+            Text(Classification.fromValue(result.type).label),
+            if (dateTime.isNotEmpty) Text(dateTime),
+            if (result.matchedEntities.isNotEmpty)
+              Wrap(
+                spacing: 6,
+                children: result.matchedEntities
+                    .map((entity) => Chip(label: Text(entity)))
+                    .toList(),
+              ),
+            Text(
+              'Ujemanje: $reasonText',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ],
+        ),
+        trailing: IconButton(
+          icon: const Icon(Icons.delete_outline, color: Colors.red),
+          onPressed: onDelete,
+        ),
+      ),
     );
   }
 }
