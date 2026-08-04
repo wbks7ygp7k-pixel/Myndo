@@ -4,7 +4,9 @@ import '../config/api_config.dart';
 import '../models/classification.dart';
 import '../models/loom_item.dart';
 import '../models/memory_item.dart';
+import '../models/reasoning_insight.dart';
 import '../services/loom_service.dart';
+import '../services/memory_reasoning_service.dart';
 import '../services/memory_service.dart';
 import '../services/voice_service.dart';
 
@@ -25,9 +27,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final MemoryService _memory = MemoryService.instance;
   final VoiceService _voice = VoiceService.instance;
+  late final MemoryReasoningService _reasoning =
+      MemoryReasoningService(_memory.graph);
 
   List<LoomItem> _preview = [];
   List<MemoryItem> _saved = [];
+  List<ReasoningInsight> _insights = [];
 
   bool _loading = false;
   bool _saving = false;
@@ -115,15 +120,28 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _insights = [];
     });
 
     try {
       final result = await _loom.analyze(text);
+      final insights = <ReasoningInsight>[];
+      final seenInsights = <String>{};
+      for (final item in result.items) {
+        final itemInsights = await _reasoning.insightsFor(item);
+        for (final insight in itemInsights) {
+          final key = '${insight.sourceMemoryId}:${insight.type}';
+          if (seenInsights.add(key)) insights.add(insight);
+          if (insights.length == 3) break;
+        }
+        if (insights.length == 3) break;
+      }
 
       if (!mounted) return;
 
       setState(() {
         _preview = result.items;
+        _insights = insights;
       });
     } catch (e) {
       if (!mounted) return;
@@ -173,6 +191,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _saved.insertAll(0, memories);
         _preview = [];
+        _insights = [];
         _controller.clear();
       });
     } catch (e) {
@@ -279,6 +298,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
+            if (_insights.isNotEmpty)
+              ReasoningInsightsSection(insights: _insights),
             ..._preview.asMap().entries.map(
                   (entry) => LoomPreviewCard(
                     item: entry.value,
@@ -316,6 +337,72 @@ class _HomeScreenState extends State<HomeScreen> {
             (item) => _MemoryItemCard(item: item),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class ReasoningInsightsSection extends StatelessWidget {
+  const ReasoningInsightsSection({
+    super.key,
+    required this.insights,
+  });
+
+  final List<ReasoningInsight> insights;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Koristen kontekst iz spomina',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 10),
+            ...insights.map(
+              (insight) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      insight.title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: insight.type ==
+                                ReasoningInsightType.potentialDuplicate
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(insight.text),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Chip(label: Text(insight.entityName)),
+                        const Chip(
+                          avatar: Icon(Icons.history, size: 16),
+                          label: Text('Že shranjeni spomin'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

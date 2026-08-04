@@ -187,6 +187,23 @@ class GraphService {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
+  Future<List<MemoryItem>> memoriesForEntity(
+    int entityId, {
+    int? excludeMemoryId,
+  }) async {
+    final links = await database.memoryEntityLinks
+        .filter()
+        .entityIdEqualTo(entityId)
+        .findAll();
+    final memoryIds = links
+        .map((link) => link.memoryId)
+        .where((id) => id != excludeMemoryId)
+        .toSet()
+        .toList();
+    final memories = await database.memoryItems.getAll(memoryIds);
+    return memories.whereType<MemoryItem>().toList();
+  }
+
   Future<void> removeLinksForMemory(int memoryId) async {
     await database.writeTxn(() async {
       final links = await database.memoryEntityLinks
