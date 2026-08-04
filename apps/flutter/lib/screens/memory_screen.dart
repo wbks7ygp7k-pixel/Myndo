@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/classification.dart';
 import '../models/memory_item.dart';
 import '../services/memory_service.dart';
+import 'memory_detail_screen.dart';
 
 class MemoryScreen extends StatefulWidget {
   const MemoryScreen({super.key});
@@ -175,6 +176,13 @@ class _MemoryScreenState extends State<MemoryScreen> {
                                 vertical: 6,
                               ),
                               child: ListTile(
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => MemoryDetailScreen(
+                                      memory: memory,
+                                    ),
+                                  ),
+                                ),
                                 leading: const CircleAvatar(
                                   child: Icon(Icons.memory),
                                 ),

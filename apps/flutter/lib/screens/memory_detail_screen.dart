@@ -1,0 +1,165 @@
+import 'package:flutter/material.dart';
+
+import '../models/entity_node.dart';
+import '../models/memory_item.dart';
+import '../services/memory_service.dart';
+
+class MemoryDetailScreen extends StatefulWidget {
+  const MemoryDetailScreen({
+    super.key,
+    required this.memory,
+    this.memoryService,
+  });
+
+  final MemoryItem memory;
+  final MemoryService? memoryService;
+
+  @override
+  State<MemoryDetailScreen> createState() => _MemoryDetailScreenState();
+}
+
+class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
+  late final MemoryService _memoryService =
+      widget.memoryService ?? MemoryService.instance;
+  late Future<({List<EntityNode> entities, List<MemoryItem> related})> _data;
+
+  @override
+  void initState() {
+    super.initState();
+    _data = _load();
+  }
+
+  Future<({List<EntityNode> entities, List<MemoryItem> related})>
+      _load() async {
+    final results = await Future.wait([
+      _memoryService.graph.entitiesForMemory(widget.memory.id),
+      _memoryService.graph.relatedMemories(widget.memory.id),
+    ]);
+    return (
+      entities: results[0] as List<EntityNode>,
+      related: results[1] as List<MemoryItem>,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Podrobnosti spomina')),
+      body: FutureBuilder<
+          ({List<EntityNode> entities, List<MemoryItem> related})>(
+        future: _data,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Povezav ni bilo mogoče naložiti.'));
+          }
+          return MemoryDetailContent(
+            memory: widget.memory,
+            entities: snapshot.data!.entities,
+            relatedMemories: snapshot.data!.related,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class MemoryDetailContent extends StatelessWidget {
+  const MemoryDetailContent({
+    super.key,
+    required this.memory,
+    required this.entities,
+    required this.relatedMemories,
+  });
+
+  final MemoryItem memory;
+  final List<EntityNode> entities;
+  final List<MemoryItem> relatedMemories;
+
+  @override
+  Widget build(BuildContext context) {
+    final dateTime = [
+      if (memory.date?.isNotEmpty ?? false) memory.date!,
+      if (memory.time?.isNotEmpty ?? false) memory.time!,
+    ].join(' · ');
+    final people =
+        entities.where((entity) => entity.type == EntityType.person).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(
+          memory.title,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 12),
+        _DetailRow(label: 'Tip', value: memory.classification.label),
+        _DetailRow(
+          label: 'Originalno besedilo',
+          value: memory.originalText?.isNotEmpty == true
+              ? memory.originalText!
+              : 'Ni podatka',
+        ),
+        _DetailRow(
+          label: 'Datum in čas',
+          value: dateTime.isEmpty ? 'Ni podatka' : dateTime,
+        ),
+        const SizedBox(height: 8),
+        Text('Povezane osebe', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (people.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: people
+                .map((entity) => Chip(label: Text(entity.displayName)))
+                .toList(),
+          ),
+        const SizedBox(height: 24),
+        Text('Povezani spomini',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (relatedMemories.isEmpty)
+          const Text('Ta spomin še nima povezav.')
+        else
+          ...relatedMemories.map(
+            (related) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.hub_outlined),
+                title: Text(related.title),
+                subtitle: Text(
+                  related.originalText?.isNotEmpty == true
+                      ? related.originalText!
+                      : related.classification.label,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 2),
+          Text(value),
+        ],
+      ),
+    );
+  }
+}

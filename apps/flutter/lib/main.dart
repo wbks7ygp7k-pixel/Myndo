@@ -41,15 +41,12 @@ class MyndoShell extends StatefulWidget {
 
 class _MyndoShellState extends State<MyndoShell> {
   int _selectedIndex = 0;
-
-  final List<Widget> _screens = const [
-    HomeScreen(),
-    MemoryScreen(),
-  ];
+  int _memoryRevision = 0;
 
   void _selectScreen(int index) {
     setState(() {
       _selectedIndex = index;
+      if (index == 1) _memoryRevision += 1;
     });
   }
 
@@ -58,7 +55,10 @@ class _MyndoShellState extends State<MyndoShell> {
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
-        children: _screens,
+        children: [
+          const HomeScreen(),
+          MemoryScreen(key: ValueKey(_memoryRevision)),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
