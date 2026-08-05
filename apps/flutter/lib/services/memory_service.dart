@@ -1,6 +1,7 @@
 import 'package:isar_community/isar.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/action_draft.dart';
 import '../models/entity_node.dart';
 import '../models/memory_entity_link.dart';
 import '../models/memory_item.dart';
@@ -21,7 +22,12 @@ class MemoryService {
     final directory = await getApplicationDocumentsDirectory();
 
     _isar = await Isar.open(
-      [MemoryItemSchema, EntityNodeSchema, MemoryEntityLinkSchema],
+      [
+        MemoryItemSchema,
+        EntityNodeSchema,
+        MemoryEntityLinkSchema,
+        ActionDraftSchema,
+      ],
       directory: directory.path,
       name: 'myndo_memory',
     );

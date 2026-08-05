@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'screens/home_screen.dart';
+import 'screens/actions_screen.dart';
 import 'screens/memory_screen.dart';
 import 'services/memory_service.dart';
 
@@ -42,11 +43,13 @@ class MyndoShell extends StatefulWidget {
 class _MyndoShellState extends State<MyndoShell> {
   int _selectedIndex = 0;
   int _memoryRevision = 0;
+  int _actionsRevision = 0;
 
   void _selectScreen(int index) {
     setState(() {
       _selectedIndex = index;
       if (index == 1) _memoryRevision += 1;
+      if (index == 2) _actionsRevision += 1;
     });
   }
 
@@ -58,6 +61,7 @@ class _MyndoShellState extends State<MyndoShell> {
         children: [
           const HomeScreen(),
           MemoryScreen(key: ValueKey(_memoryRevision)),
+          ActionsScreen(key: ValueKey(_actionsRevision)),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -73,6 +77,11 @@ class _MyndoShellState extends State<MyndoShell> {
             icon: Icon(Icons.psychology_outlined),
             selectedIcon: Icon(Icons.psychology),
             label: 'Memory',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bolt_outlined),
+            selectedIcon: Icon(Icons.bolt),
+            label: 'Dejanja',
           ),
         ],
       ),

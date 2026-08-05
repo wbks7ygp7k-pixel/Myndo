@@ -5,9 +5,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:myndo/models/entity_node.dart';
+import 'package:myndo/models/action_draft.dart';
 import 'package:myndo/models/memory_entity_link.dart';
 import 'package:myndo/models/memory_item.dart';
 import 'package:myndo/services/daily_intelligence_service.dart';
+import 'package:myndo/services/action_engine_service.dart';
 import 'package:myndo/services/memory_reasoning_service.dart';
 import 'package:myndo/services/memory_service.dart';
 
@@ -40,7 +42,12 @@ void main() {
   setUp(() async {
     testDirectory = await Directory.systemTemp.createTemp('myndo_daily_');
     database = await Isar.open(
-      [MemoryItemSchema, EntityNodeSchema, MemoryEntityLinkSchema],
+      [
+        MemoryItemSchema,
+        EntityNodeSchema,
+        MemoryEntityLinkSchema,
+        ActionDraftSchema,
+      ],
       directory: testDirectory.path,
       name: 'daily_${DateTime.now().microsecondsSinceEpoch}',
     );
@@ -118,6 +125,43 @@ void main() {
     final brief = await dailyService.buildBrief(now: now);
     expect(brief.reasoningHighlights, isNotEmpty);
     expect(brief.reasoningHighlights.first.text, contains('vijolično'));
+  });
+
+  test('vključi potrjeno odprto dejanje brez podvajanja spomina', () async {
+    final actionEngine = ActionEngineService(database);
+    final memory = _memory('Dogodek brez datuma', type: 'event');
+    await memoryService.saveMemory(memory);
+    await actionEngine.confirmForMemory(memory);
+
+    var brief = await dailyService.buildBrief(now: now);
+    expect(brief.openActions.single.title, 'Dogodek brez datuma');
+
+    final dated = _memory(
+      'Današnji dogodek',
+      type: 'event',
+      date: '2026-08-05',
+    );
+    await memoryService.saveMemory(dated);
+    await actionEngine.confirmForMemory(dated);
+    brief = await dailyService.buildBrief(now: now);
+    expect(brief.todayEvents.single.title, 'Današnji dogodek');
+    expect(
+      brief.openActions.where((action) => action.sourceMemoryId == dated.id),
+      isEmpty,
+    );
+
+    final openAction = brief.openActions.single;
+    await actionEngine.cancel(openAction.id);
+    brief = await dailyService.buildBrief(now: now);
+    expect(brief.openActions, isEmpty);
+
+    final completedMemory = _memory('Zaključen opomnik', type: 'reminder');
+    await memoryService.saveMemory(completedMemory);
+    final completedAction =
+        (await actionEngine.confirmForMemory(completedMemory))!;
+    await actionEngine.complete(completedAction.id);
+    brief = await dailyService.buildBrief(now: now);
+    expect(brief.openActions, isEmpty);
   });
 }
 

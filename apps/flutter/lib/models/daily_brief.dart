@@ -1,3 +1,4 @@
+import 'action_draft.dart';
 import 'memory_item.dart';
 import 'reasoning_insight.dart';
 
@@ -9,6 +10,7 @@ class DailyBrief {
     required this.reasoningHighlights,
     required this.upcomingEvents,
     required this.overdueItems,
+    this.openActions = const [],
   });
 
   final List<MemoryItem> todayEvents;
@@ -17,6 +19,7 @@ class DailyBrief {
   final List<ReasoningInsight> reasoningHighlights;
   final List<MemoryItem> upcomingEvents;
   final List<MemoryItem> overdueItems;
+  final List<ActionDraft> openActions;
 
   bool get isEmpty =>
       todayEvents.isEmpty &&
@@ -24,5 +27,6 @@ class DailyBrief {
       shoppingItems.isEmpty &&
       reasoningHighlights.isEmpty &&
       upcomingEvents.isEmpty &&
-      overdueItems.isEmpty;
+      overdueItems.isEmpty &&
+      openActions.isEmpty;
 }

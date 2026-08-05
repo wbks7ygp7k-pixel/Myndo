@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../config/api_config.dart';
+import '../models/action_draft.dart';
 import '../models/classification.dart';
 import '../models/daily_brief.dart';
 import '../models/loom_item.dart';
 import '../models/memory_item.dart';
 import '../models/reasoning_insight.dart';
 import '../services/loom_service.dart';
+import '../services/action_engine_service.dart';
 import '../services/daily_intelligence_service.dart';
 import '../services/memory_reasoning_service.dart';
 import '../services/memory_service.dart';
@@ -29,6 +31,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final MemoryService _memory = MemoryService.instance;
   final VoiceService _voice = VoiceService.instance;
+  late final ActionEngineService _actionEngine =
+      ActionEngineService(_memory.database);
   late final MemoryReasoningService _reasoning =
       MemoryReasoningService(_memory.graph);
   late final DailyIntelligenceService _dailyIntelligence =
@@ -180,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool confirmActions = false}) async {
     if (_preview.isEmpty || _saving) return;
 
     setState(() {
@@ -206,6 +210,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
       for (final memory in memories) {
         await _memory.saveMemory(memory);
+        if (confirmActions) {
+          await _actionEngine.confirmForMemory(memory);
+        }
       }
 
       if (!mounted) return;
@@ -217,6 +224,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _controller.clear();
       });
       await _refreshHome();
+      if (confirmActions && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Spomin in potrjeno dejanje sta lokalno shranjena.'),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -332,6 +346,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               if (_insights.isNotEmpty)
                 ReasoningInsightsSection(insights: _insights),
+              if (_preview.any(
+                (item) => _actionEngine.prepareFromLoomItem(item) != null,
+              ))
+                ActionProposalSection(
+                  drafts: _preview
+                      .map(_actionEngine.prepareFromLoomItem)
+                      .whereType<ActionDraft>()
+                      .toList(),
+                  saving: _saving,
+                  onConfirm: () => _save(confirmActions: true),
+                  onMemoryOnly: _save,
+                ),
               ..._preview.asMap().entries.map(
                     (entry) => LoomPreviewCard(
                       item: entry.value,
@@ -343,12 +369,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                     ),
                   ),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(
-                  _saving ? 'Shranjujem …' : 'Potrdi in shrani',
+              if (!_preview.any(
+                (item) => _actionEngine.prepareFromLoomItem(item) != null,
+              ))
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(
+                    _saving ? 'Shranjujem …' : 'Potrdi in shrani',
+                  ),
                 ),
-              ),
             ],
             const SizedBox(height: 26),
             const Text(
@@ -427,6 +456,11 @@ class DailyBriefCard extends StatelessWidget {
                 title: '📅 Prihajajoči dogodki',
                 lines: brief.upcomingEvents.map(_memoryLine).toList(),
               ),
+            if (brief.openActions.isNotEmpty)
+              _DailyBriefSection(
+                title: '⚡ Odprta dejanja',
+                lines: brief.openActions.map((action) => action.title).toList(),
+              ),
           ],
         ),
       ),
@@ -467,6 +501,89 @@ class _DailyBriefSection extends StatelessWidget {
       ),
     );
   }
+}
+
+class ActionProposalSection extends StatelessWidget {
+  const ActionProposalSection({
+    super.key,
+    required this.drafts,
+    required this.saving,
+    required this.onConfirm,
+    required this.onMemoryOnly,
+  });
+
+  final List<ActionDraft> drafts;
+  final bool saving;
+  final VoidCallback onConfirm;
+  final VoidCallback onMemoryOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      color: Theme.of(context).colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Predlagano dejanje',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 10),
+            ...drafts.map(
+              (draft) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _actionLabel(draft.actionType),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(draft.title),
+                    if (draft.date?.isNotEmpty == true)
+                      Text('Datum: ${draft.date}'),
+                    if (draft.time?.isNotEmpty == true)
+                      Text('Čas: ${draft.time}'),
+                    if (draft.people.isNotEmpty)
+                      Text('Osebe: ${draft.people.join(', ')}'),
+                    if (draft.items.isNotEmpty)
+                      Text('Elementi: ${draft.items.join(', ')}'),
+                  ],
+                ),
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton(
+                  onPressed: saving ? null : onConfirm,
+                  child: const Text('Potrdi dejanje'),
+                ),
+                OutlinedButton(
+                  onPressed: saving ? null : onMemoryOnly,
+                  child: const Text('Samo shrani v spomin'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _actionLabel(String type) => switch (type) {
+        ActionType.calendarEvent => 'Dodaj v koledar',
+        ActionType.reminder => 'Ustvari opomnik',
+        ActionType.task => 'Dodaj opravilo',
+        ActionType.shoppingList => 'Dodaj na nakupovalni seznam',
+        _ => '',
+      };
 }
 
 class ReasoningInsightsSection extends StatelessWidget {

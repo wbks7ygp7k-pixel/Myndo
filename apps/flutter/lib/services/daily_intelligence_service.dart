@@ -1,7 +1,9 @@
+import '../models/action_draft.dart';
 import '../models/daily_brief.dart';
 import '../models/loom_item.dart';
 import '../models/memory_item.dart';
 import '../models/reasoning_insight.dart';
+import 'action_engine_service.dart';
 import 'memory_reasoning_service.dart';
 import 'memory_service.dart';
 
@@ -9,10 +11,13 @@ class DailyIntelligenceService {
   DailyIntelligenceService({
     required this.memoryService,
     required this.reasoningService,
-  });
+    ActionEngineService? actionEngine,
+  }) : actionEngine =
+            actionEngine ?? ActionEngineService(memoryService.database);
 
   final MemoryService memoryService;
   final MemoryReasoningService reasoningService;
+  final ActionEngineService actionEngine;
 
   Future<DailyBrief> buildBrief({DateTime? now}) async {
     final current = now ?? DateTime.now();
@@ -58,6 +63,17 @@ class DailyIntelligenceService {
       ...todayTasks,
       ...upcomingEvents,
     ]);
+    final shownMemoryIds = {
+      ...todayEvents.map((item) => item.id),
+      ...todayTasks.map((item) => item.id),
+      ...shoppingItems.map((item) => item.id),
+      ...upcomingEvents.map((item) => item.id),
+      ...overdueItems.map((item) => item.id),
+    };
+    final openActions = (await actionEngine.getAll()).where((action) {
+      return action.status == ActionStatus.confirmed &&
+          !shownMemoryIds.contains(action.sourceMemoryId);
+    }).toList();
 
     return DailyBrief(
       todayEvents: todayEvents,
@@ -66,6 +82,7 @@ class DailyIntelligenceService {
       reasoningHighlights: reasoningHighlights,
       upcomingEvents: upcomingEvents,
       overdueItems: overdueItems,
+      openActions: openActions,
     );
   }
 
