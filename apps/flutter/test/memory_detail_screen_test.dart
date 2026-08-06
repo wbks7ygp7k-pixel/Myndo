@@ -60,7 +60,10 @@ void main() {
       ),
     );
 
-    expect(find.text('Ta spomin še nima povezav.'), findsOneWidget);
+    expect(
+      find.text('Tokrat nisem našel ničesar pomembnega iz preteklosti.'),
+      findsOneWidget,
+    );
   });
 }
 

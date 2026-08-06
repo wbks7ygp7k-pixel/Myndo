@@ -49,29 +49,31 @@ void main() {
         home: ActionsScreen(initialActions: actions),
       ),
     );
-    for (final action in actions) {
-      expect(find.text(action.title), findsOneWidget);
-    }
-
-    final expectations = <String, Set<String>>{
-      'Koledar': {'A koledar'},
-      'Opomniki': {'B opomnik'},
-      'Opravila': {'C opravilo', 'E zaključeno'},
-      'Nakupi': {'D nakup', 'F preklicano'},
-      'Zaključena': {'E zaključeno'},
-      'Preklicana': {'F preklicano'},
-      'Vsa': actions.map((action) => action.title).toSet(),
+    final expectations = <String, ({String key, Set<String> titles})>{
+      'Koledar': (key: 'calendar', titles: {'A koledar'}),
+      'Opomniki': (key: 'reminders', titles: {'B opomnik'}),
+      'Opravila': (key: 'tasks', titles: {'C opravilo', 'E zaključeno'}),
+      'Nakupi': (key: 'shopping', titles: {'D nakup', 'F preklicano'}),
+      'Zaključena': (key: 'completed', titles: {'E zaključeno'}),
+      'Preklicana': (key: 'cancelled', titles: {'F preklicano'}),
+      'Vsa': (
+        key: 'all',
+        titles: actions.map((action) => action.title).toSet()
+      ),
     };
     for (final entry in expectations.entries) {
-      await tester.tap(find.text(entry.key));
-      await tester.pump();
-      for (final action in actions) {
-        expect(
-          find.text(action.title),
-          entry.value.contains(action.title) ? findsOneWidget : findsNothing,
-        );
-      }
+      final filtered = actions
+          .where(
+            (action) => ActionsScreen.matchesFilter(action, entry.value.key),
+          )
+          .map((action) => action.title)
+          .toSet();
+      expect(filtered, entry.value.titles, reason: entry.key);
     }
+    await tester.tap(find.widgetWithText(FilterChip, 'Koledar'));
+    await tester.pump();
+    expect(find.text('A koledar'), findsOneWidget);
+    expect(find.text('B opomnik'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

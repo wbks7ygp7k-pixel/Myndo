@@ -14,6 +14,7 @@ apps/flutter/ios/Pods/
 .idea/
 .DS_Store
 Thumbs.db
+artifacts/
 
 apps/flutter.zip
 apps/flutter/pubspec.zip

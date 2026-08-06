@@ -25,8 +25,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Koristen kontekst iz spomina'), findsOneWidget);
-    expect(find.text('Koristen spomin'), findsOneWidget);
+    expect(find.text('To sem našel v tvojem spominu:'), findsOneWidget);
+    expect(find.text('To bi ti lahko prišlo prav.'), findsOneWidget);
     expect(find.text('Ana ima rada vijolično'), findsOneWidget);
     expect(find.widgetWithText(Chip, 'Ana'), findsOneWidget);
     expect(find.text('Že shranjeni spomin'), findsOneWidget);
@@ -52,6 +52,6 @@ void main() {
       ),
     );
 
-    expect(find.text('Podoben spomin že obstaja.'), findsOneWidget);
+    expect(find.text('To si mi že omenil.'), findsOneWidget);
   });
 }

@@ -12,7 +12,11 @@ import '../services/action_engine_service.dart';
 import '../services/daily_intelligence_service.dart';
 import '../services/memory_reasoning_service.dart';
 import '../services/memory_service.dart';
+import '../services/personality_service.dart';
 import '../services/voice_service.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_icons.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -31,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final MemoryService _memory = MemoryService.instance;
   final VoiceService _voice = VoiceService.instance;
+  final PersonalityService _personality = const PersonalityService();
   late final ActionEngineService _actionEngine =
       ActionEngineService(_memory.database);
   late final MemoryReasoningService _reasoning =
@@ -81,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       setState(() {
-        _error = 'Shranjeni podatki se niso mogli naložiti: $e';
+        _error = _personality.analysisUnavailable;
       });
     }
   }
@@ -95,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Dnevni pregled se ni mogel naložiti: $e';
+        _error = _personality.analysisUnavailable;
       });
     }
   }
@@ -127,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = _personality.voiceUnavailable;
       });
     } finally {
       if (mounted) {
@@ -173,7 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
+        _error = _personality.analysisUnavailable;
       });
     } finally {
       if (mounted) {
@@ -235,7 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       setState(() {
-        _error = 'Shranjevanje ni uspelo: $e';
+        _error = _personality.saveUnavailable;
       });
     } finally {
       if (mounted) {
@@ -260,244 +265,351 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _refreshHome,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (_dailyBrief != null) ...[
-              DailyBriefCard(brief: _dailyBrief!),
-              const SizedBox(height: 18),
-            ],
-            const Text(
-              'Odloži misel.',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text('Myndo jo bo razumel in uredil.'),
-            const SizedBox(height: 18),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _controller,
-                      focusNode: _inputFocusNode,
-                      minLines: 3,
-                      maxLines: 6,
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        hintText:
-                            'Npr. V petek ob treh imam zobozdravnika, potem pa moram še v lekarno.',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 10,
-                      runSpacing: 10,
+        child: Center(
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              children: [
+                Text(
+                  _personality.greeting(DateTime.now()),
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (_dailyBrief != null) ...[
+                  DailyBriefCard(brief: _dailyBrief!),
+                  const SizedBox(height: 18),
+                ],
+                const Text(
+                  'Odloži misel.',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text('Myndo jo bo razumel in uredil.'),
+                const SizedBox(height: 18),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
                       children: [
-                        OutlinedButton.icon(
-                          onPressed:
-                              _openingVoiceTyping ? null : _startVoiceTyping,
-                          icon: Icon(
-                            _openingVoiceTyping
-                                ? Icons.hourglass_top
-                                : Icons.mic,
-                          ),
-                          label: Text(
-                            _openingVoiceTyping ? 'Odpiram …' : 'Govori',
+                        TextField(
+                          controller: _controller,
+                          focusNode: _inputFocusNode,
+                          minLines: 3,
+                          maxLines: 6,
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            hintText:
+                                'Npr. V petek ob treh imam zobozdravnika, potem pa moram še v lekarno.',
                           ),
                         ),
-                        FilledButton.icon(
-                          onPressed: _loading ? null : _analyze,
-                          icon: const Icon(Icons.auto_awesome),
-                          label: Text(
-                            _loading ? 'LOOM razmišlja …' : 'Naj Myndo razume',
-                          ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _openingVoiceTyping
+                                  ? null
+                                  : _startVoiceTyping,
+                              icon: Icon(
+                                _openingVoiceTyping
+                                    ? Icons.hourglass_top
+                                    : Icons.mic,
+                              ),
+                              label: Text(
+                                _openingVoiceTyping ? 'Odpiram …' : 'Govori',
+                              ),
+                            ),
+                            FilledButton.icon(
+                              onPressed: _loading ? null : _analyze,
+                              icon: const Icon(Icons.auto_awesome),
+                              label: Text(
+                                _loading
+                                    ? 'LOOM razmišlja …'
+                                    : 'Naj Myndo razume',
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  _error!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
                   ),
                 ),
-              ),
-            if (_preview.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              const Text(
-                'Myndo je razumel',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (_insights.isNotEmpty)
-                ReasoningInsightsSection(insights: _insights),
-              if (_preview.any(
-                (item) => _actionEngine.prepareFromLoomItem(item) != null,
-              ))
-                ActionProposalSection(
-                  drafts: _preview
-                      .map(_actionEngine.prepareFromLoomItem)
-                      .whereType<ActionDraft>()
-                      .toList(),
-                  saving: _saving,
-                  onConfirm: () => _save(confirmActions: true),
-                  onMemoryOnly: _save,
-                ),
-              ..._preview.asMap().entries.map(
-                    (entry) => LoomPreviewCard(
-                      item: entry.value,
-                      onClassificationChanged: (classification) {
-                        setState(() {
-                          _preview[entry.key] =
-                              entry.value.copyWith(type: classification);
-                        });
-                      },
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
-              if (!_preview.any(
-                (item) => _actionEngine.prepareFromLoomItem(item) != null,
-              ))
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: Text(
-                    _saving ? 'Shranjujem …' : 'Potrdi in shrani',
+                if (_preview.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Myndo je razumel',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (_insights.isNotEmpty)
+                    ReasoningInsightsSection(insights: _insights),
+                  if (_preview.any(
+                    (item) => _actionEngine.prepareFromLoomItem(item) != null,
+                  ))
+                    ActionProposalSection(
+                      drafts: _preview
+                          .map(_actionEngine.prepareFromLoomItem)
+                          .whereType<ActionDraft>()
+                          .toList(),
+                      saving: _saving,
+                      onConfirm: () => _save(confirmActions: true),
+                      onMemoryOnly: _save,
+                    ),
+                  ..._preview.asMap().entries.map(
+                        (entry) => LoomPreviewCard(
+                          item: entry.value,
+                          onClassificationChanged: (classification) {
+                            setState(() {
+                              _preview[entry.key] =
+                                  entry.value.copyWith(type: classification);
+                            });
+                          },
+                        ),
+                      ),
+                  if (!_preview.any(
+                    (item) => _actionEngine.prepareFromLoomItem(item) != null,
+                  ))
+                    FilledButton(
+                      onPressed: _saving ? null : _save,
+                      child: Text(
+                        _saving ? 'Shranjujem …' : 'Potrdi in shrani',
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 26),
+                const Text(
+                  'Shranjeno',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-            ],
-            const SizedBox(height: 26),
-            const Text(
-              'Shranjeno',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (_saved.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 28),
-                child: Center(
-                  child: Text('Še nobene shranjene misli.'),
+                if (_saved.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text('Še nobene shranjene misli.'),
+                    ),
+                  ),
+                ..._saved.map(
+                  (item) => _MemoryItemCard(item: item),
                 ),
-              ),
-            ..._saved.map(
-              (item) => _MemoryItemCard(item: item),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class DailyBriefCard extends StatelessWidget {
+class DailyBriefCard extends StatefulWidget {
   const DailyBriefCard({super.key, required this.brief});
 
   final DailyBrief brief;
 
   @override
+  State<DailyBriefCard> createState() => _DailyBriefCardState();
+}
+
+class _DailyBriefCardState extends State<DailyBriefCard> {
+  bool _expanded = false;
+  final PersonalityService _personality = const PersonalityService();
+
+  DailyBrief get brief => widget.brief;
+
+  @override
   Widget build(BuildContext context) {
-    return Card(
-      color: Theme.of(context).colorScheme.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Današnji pregled',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            if (brief.todayEvents.isNotEmpty)
-              _DailyBriefSection(
-                title: '📅 Danes',
-                lines: brief.todayEvents.map(_memoryLine).toList(),
-              ),
-            if (brief.overdueItems.isNotEmpty || brief.todayTasks.isNotEmpty)
-              _DailyBriefSection(
-                title: '✅ Naloge',
-                lines: [
-                  ...brief.overdueItems.map(
-                    (memory) => 'Zapadlo: ${_memoryLine(memory)}',
-                  ),
-                  ...brief.todayTasks.map(_memoryLine),
-                ],
-              ),
-            if (brief.shoppingItems.isNotEmpty)
-              _DailyBriefSection(
-                title: '🛒 Nakupi',
-                lines: brief.shoppingItems.map(_memoryLine).toList(),
-              ),
-            if (brief.reasoningHighlights.isNotEmpty)
-              _DailyBriefSection(
-                title: '💡 Koristen spomin',
-                lines: brief.reasoningHighlights
-                    .map((insight) => insight.text)
-                    .toList(),
-              ),
-            if (brief.upcomingEvents.isNotEmpty)
-              _DailyBriefSection(
-                title: '📅 Prihajajoči dogodki',
-                lines: brief.upcomingEvents.map(_memoryLine).toList(),
-              ),
-            if (brief.openActions.isNotEmpty)
-              _DailyBriefSection(
-                title: '⚡ Odprta dejanja',
-                lines: brief.openActions.map((action) => action.title).toList(),
-              ),
-          ],
+    final usefulMemories = _personality.usefulMemories(
+      brief.reasoningHighlights,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _personality.dailyTitle,
+          style: Theme.of(context).textTheme.headlineSmall,
         ),
-      ),
+        const SizedBox(height: AppSpacing.md),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cardWidth = constraints.maxWidth >= 720
+                ? (constraints.maxWidth - AppSpacing.md) / 2
+                : constraints.maxWidth;
+            return Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.md,
+              children: [
+                _DailyBriefSection(
+                  width: cardWidth,
+                  icon: Icons.event_available_outlined,
+                  color: AppColors.information,
+                  title: _personality.todayTitle,
+                  lines: brief.todayEvents.isEmpty
+                      ? [_personality.calmDay]
+                      : _visible(
+                          brief.todayEvents
+                              .map(_personality.todayEvent)
+                              .toList(),
+                        ),
+                ),
+                if (brief.overdueItems.isNotEmpty ||
+                    brief.todayTasks.isNotEmpty)
+                  _DailyBriefSection(
+                    width: cardWidth,
+                    icon: Icons.task_alt_outlined,
+                    color: AppColors.secondary,
+                    title: _personality.tasksTitle,
+                    lines: _visible([
+                      ...brief.overdueItems.map(_personality.overdueTask),
+                      ...brief.todayTasks.map(_personality.todayTask),
+                    ]),
+                  ),
+                if (brief.shoppingItems.isNotEmpty)
+                  _DailyBriefSection(
+                    width: cardWidth,
+                    icon: Icons.shopping_basket_outlined,
+                    color: AppColors.warning,
+                    title: _personality.shoppingTitle,
+                    lines: [_personality.shoppingSummary(brief.shoppingItems)],
+                  ),
+                _DailyBriefSection(
+                  width: cardWidth,
+                  icon: Icons.auto_awesome_outlined,
+                  color: AppColors.accent,
+                  title: _personality.usefulMemoryTitle,
+                  lines: usefulMemories.isEmpty
+                      ? [_personality.noUsefulMemories]
+                      : _visible(
+                          usefulMemories
+                              .map(_personality.reasoningSummary)
+                              .toList(),
+                        ),
+                ),
+                if (brief.upcomingEvents.isNotEmpty)
+                  _DailyBriefSection(
+                    width: cardWidth,
+                    icon: Icons.upcoming_outlined,
+                    color: AppColors.information,
+                    title: _personality.upcomingTitle,
+                    lines: _visible(
+                      brief.upcomingEvents
+                          .map(_personality.upcomingEvent)
+                          .toList(),
+                    ),
+                  ),
+                _DailyBriefSection(
+                  width: cardWidth,
+                  icon: Icons.bolt_outlined,
+                  color: AppColors.primary,
+                  title: _personality.openActionsTitle,
+                  lines: brief.openActions.isEmpty
+                      ? [_personality.noOpenActions]
+                      : [_personality.actionSummary(brief.openActions)],
+                ),
+              ],
+            );
+          },
+        ),
+        if (!_expanded && _hasMore)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: TextButton(
+              onPressed: () => setState(() => _expanded = true),
+              child: const Text('Prikaži vse'),
+            ),
+          ),
+      ],
     );
   }
 
-  static String _memoryLine(MemoryItem memory) {
-    final prefix = [memory.date, memory.time]
-        .whereType<String>()
-        .where((value) => value.isNotEmpty)
-        .join(' ');
-    return prefix.isEmpty ? memory.title : '$prefix · ${memory.title}';
-  }
+  bool get _hasMore => [
+        brief.todayEvents.length,
+        brief.overdueItems.length + brief.todayTasks.length,
+        brief.shoppingItems.length,
+        _personality.usefulMemories(brief.reasoningHighlights).length,
+        brief.upcomingEvents.length,
+        brief.openActions.length,
+      ].any((count) => count > 2);
+
+  List<String> _visible(List<String> lines) =>
+      _expanded ? lines : lines.take(2).toList();
 }
 
 class _DailyBriefSection extends StatelessWidget {
-  const _DailyBriefSection({required this.title, required this.lines});
+  const _DailyBriefSection({
+    required this.width,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.lines,
+  });
 
+  final double width;
+  final IconData icon;
+  final Color color;
   final String title;
   final List<String> lines;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          ...lines.map(
-            (line) => Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(line),
-            ),
+    return SizedBox(
+      width: width,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, color: color, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              ...lines.map(
+                (line) => Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(line),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -593,6 +705,7 @@ class ReasoningInsightsSection extends StatelessWidget {
   });
 
   final List<ReasoningInsight> insights;
+  static const PersonalityService _personality = PersonalityService();
 
   @override
   Widget build(BuildContext context) {
@@ -605,7 +718,7 @@ class ReasoningInsightsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Koristen kontekst iz spomina',
+              _personality.reasoningIntro,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -618,7 +731,7 @@ class ReasoningInsightsSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      insight.title,
+                      _personality.insightTitle(insight),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: insight.type ==
@@ -680,8 +793,13 @@ class LoomPreviewCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: ListTile(
-        leading: const CircleAvatar(
-          child: Icon(Icons.auto_awesome),
+        leading: CircleAvatar(
+          backgroundColor:
+              _classificationColor(item.type).withValues(alpha: 0.12),
+          child: Icon(
+            AppIcons.classification(item.type),
+            color: _classificationColor(item.type),
+          ),
         ),
         title: Text(item.title),
         subtitle: Column(
@@ -718,6 +836,16 @@ class LoomPreviewCard extends StatelessWidget {
       ),
     );
   }
+
+  static Color _classificationColor(Classification type) => switch (type) {
+        Classification.event => AppColors.event,
+        Classification.task => AppColors.task,
+        Classification.reminder => AppColors.reminder,
+        Classification.list => AppColors.shopping,
+        Classification.preference => AppColors.accent,
+        Classification.idea => AppColors.warning,
+        Classification.memory => AppColors.primary,
+      };
 }
 
 class _MemoryItemCard extends StatelessWidget {

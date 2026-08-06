@@ -4,6 +4,8 @@ import 'screens/home_screen.dart';
 import 'screens/actions_screen.dart';
 import 'screens/memory_screen.dart';
 import 'services/memory_service.dart';
+import 'theme/app_spacing.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,13 +23,7 @@ class MyndoApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Myndo Alpha',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF5B5AA8),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF7F3EC),
-      ),
+      theme: AppTheme.light,
       home: const MyndoShell(),
     );
   }
@@ -55,36 +51,98 @@ class _MyndoShellState extends State<MyndoShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          const HomeScreen(),
-          MemoryScreen(key: ValueKey(_memoryRevision)),
-          ActionsScreen(key: ValueKey(_actionsRevision)),
-        ],
+    final screens = [
+      const HomeScreen(),
+      MemoryScreen(key: ValueKey(_memoryRevision)),
+      ActionsScreen(key: ValueKey(_actionsRevision)),
+    ];
+    return ResponsiveMyndoNavigation(
+      selectedIndex: _selectedIndex,
+      onDestinationSelected: _selectScreen,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        child: KeyedSubtree(
+          key: ValueKey(_selectedIndex),
+          child: screens[_selectedIndex],
+        ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _selectScreen,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Domov',
+    );
+  }
+}
+
+class ResponsiveMyndoNavigation extends StatelessWidget {
+  const ResponsiveMyndoNavigation({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.child,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final Widget child;
+
+  static const destinations = [
+    NavigationDestination(
+      icon: Icon(Icons.home_outlined),
+      selectedIcon: Icon(Icons.home),
+      label: 'Domov',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.psychology_outlined),
+      selectedIcon: Icon(Icons.psychology),
+      label: 'Spomin',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.bolt_outlined),
+      selectedIcon: Icon(Icons.bolt),
+      label: 'Dejanja',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth >= AppSpacing.navigationRailBreakpoint;
+        if (wide) {
+          return Scaffold(
+            body: Row(
+              children: [
+                NavigationRail(
+                  extended: constraints.maxWidth >= 1280,
+                  selectedIndex: selectedIndex,
+                  onDestinationSelected: onDestinationSelected,
+                  leading: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: CircleAvatar(child: Text('M')),
+                  ),
+                  destinations: destinations
+                      .map(
+                        (item) => NavigationRailDestination(
+                          icon: item.icon,
+                          selectedIcon: item.selectedIcon,
+                          label: Text(item.label),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: child),
+              ],
+            ),
+          );
+        }
+        return Scaffold(
+          body: child,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: onDestinationSelected,
+            destinations: destinations,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.psychology_outlined),
-            selectedIcon: Icon(Icons.psychology),
-            label: 'Memory',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bolt_outlined),
-            selectedIcon: Icon(Icons.bolt),
-            label: 'Dejanja',
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

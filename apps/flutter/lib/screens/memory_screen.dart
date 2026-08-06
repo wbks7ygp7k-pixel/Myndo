@@ -5,6 +5,10 @@ import '../models/memory_item.dart';
 import '../models/search_result.dart';
 import '../services/memory_search_service.dart';
 import '../services/memory_service.dart';
+import '../services/personality_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_spacing.dart';
 import 'memory_detail_screen.dart';
 
 class MemoryScreen extends StatefulWidget {
@@ -15,6 +19,7 @@ class MemoryScreen extends StatefulWidget {
 }
 
 class _MemoryScreenState extends State<MemoryScreen> {
+  static const PersonalityService _personality = PersonalityService();
   final MemoryService _memory = MemoryService.instance;
   late final MemorySearchService _search = MemorySearchService(_memory.graph);
   final TextEditingController _searchController = TextEditingController();
@@ -86,23 +91,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
   }
 
   Future<void> _deleteMemory(MemoryItem memory) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Izbriši spomin'),
-        content: Text("Ali želiš izbrisati '${memory.title}'?"),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Prekliči'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Izbriši'),
-          ),
-        ],
-      ),
-    );
+    final confirm = await confirmMemoryDeletion(context, memory.title);
     if (confirm != true) return;
 
     await _memory.deleteMemory(memory.id);
@@ -117,64 +106,72 @@ class _MemoryScreenState extends State<MemoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Memory Engine')),
+      appBar: AppBar(title: const Text('Spomin')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: _filter,
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Počisti iskanje',
-                              onPressed: () {
-                                _searchController.clear();
-                                _filter('');
-                              },
-                              icon: const Icon(Icons.clear),
-                            ),
-                      hintText: 'Išči po pomenu ...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSpacing.maxContentWidth,
                 ),
-                SearchSuggestions(onSelected: _useSuggestion),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: DropdownButtonFormField<Classification?>(
-                    initialValue: _selectedClassification,
-                    decoration: const InputDecoration(
-                      labelText: 'Klasifikacija',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      const DropdownMenuItem<Classification?>(
-                        value: null,
-                        child: Text('Vse klasifikacije'),
-                      ),
-                      ...Classification.values.map(
-                        (classification) => DropdownMenuItem<Classification?>(
-                          value: classification,
-                          child: Text(classification.label),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: _filter,
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchController.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Počisti iskanje',
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    _filter('');
+                                  },
+                                  icon: const Icon(Icons.clear),
+                                ),
+                          hintText: 'Išči po pomenu ...',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
-                    ],
-                    onChanged: (classification) {
-                      _selectedClassification = classification;
-                      _filter();
-                    },
-                  ),
+                    ),
+                    SearchSuggestions(onSelected: _useSuggestion),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: DropdownButtonFormField<Classification?>(
+                        initialValue: _selectedClassification,
+                        decoration: const InputDecoration(
+                          labelText: 'Klasifikacija',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          const DropdownMenuItem<Classification?>(
+                            value: null,
+                            child: Text('Vse klasifikacije'),
+                          ),
+                          ...Classification.values.map(
+                            (classification) =>
+                                DropdownMenuItem<Classification?>(
+                              value: classification,
+                              child: Text(classification.label),
+                            ),
+                          ),
+                        ],
+                        onChanged: (classification) {
+                          _selectedClassification = classification;
+                          _filter();
+                        },
+                      ),
+                    ),
+                    Expanded(child: _buildResults()),
+                  ],
                 ),
-                Expanded(child: _buildResults()),
-              ],
+              ),
             ),
     );
   }
@@ -184,8 +181,14 @@ class _MemoryScreenState extends State<MemoryScreen> {
     final hasQuery = _searchController.text.trim().isNotEmpty;
     final itemCount = hasQuery ? _results.length : _filtered.length;
     if (itemCount == 0) {
-      return const Center(
-        child: Text('Ni najdenih spominov.', style: TextStyle(fontSize: 18)),
+      return Center(
+        child: Text(
+          _searchController.text.trim().isEmpty
+              ? _personality.noMemories
+              : _personality.noMatchingMemory,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16),
+        ),
       );
     }
     return ListView.builder(
@@ -205,20 +208,57 @@ class _MemoryScreenState extends State<MemoryScreen> {
         final memory = _filtered[index];
         return Card(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: ListTile(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            hoverColor: AppColors.primary.withValues(alpha: 0.055),
             onTap: () => _openDetails(memory),
-            leading: const CircleAvatar(child: Icon(Icons.memory)),
-            title: Text(memory.title),
-            subtitle: Text(memory.description ?? ''),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(memory.classification.label),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  onPressed: () => _deleteMemory(memory),
-                ),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: AppColors.primarySoft,
+                    child: Icon(AppIcons.classification(memory.classification)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(memory.title,
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text([
+                          memory.classification.label,
+                          if (memory.description?.isNotEmpty == true)
+                            memory.description!,
+                          if (memory.date?.isNotEmpty == true) memory.date!,
+                          if (memory.time?.isNotEmpty == true) memory.time!,
+                        ].join(' · ')),
+                        if (memory.people.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: memory.people
+                                .map((person) => Chip(label: Text(person)))
+                                .toList(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Izbriši spomin',
+                    child: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      color: AppColors.textMuted,
+                      onPressed: () => _deleteMemory(memory),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -233,6 +273,27 @@ class _MemoryScreenState extends State<MemoryScreen> {
       ),
     );
   }
+}
+
+Future<bool> confirmMemoryDeletion(BuildContext context, String title) async {
+  return await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Izbriši spomin'),
+          content: Text("Ali želiš izbrisati '$title'?"),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Prekliči'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Izbriši'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 }
 
 class SearchSuggestions extends StatelessWidget {
@@ -327,7 +388,9 @@ class SearchResultCard extends StatelessWidget {
           ],
         ),
         trailing: IconButton(
-          icon: const Icon(Icons.delete_outline, color: Colors.red),
+          tooltip: 'Izbriši spomin',
+          icon: const Icon(Icons.delete_outline),
+          color: AppColors.textMuted,
           onPressed: onDelete,
         ),
       ),

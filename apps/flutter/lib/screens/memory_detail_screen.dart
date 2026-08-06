@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/entity_node.dart';
 import '../models/memory_item.dart';
 import '../services/memory_service.dart';
+import '../services/personality_service.dart';
+import '../theme/app_spacing.dart';
 
 class MemoryDetailScreen extends StatefulWidget {
   const MemoryDetailScreen({
@@ -77,6 +79,7 @@ class MemoryDetailContent extends StatelessWidget {
   final MemoryItem memory;
   final List<EntityNode> entities;
   final List<MemoryItem> relatedMemories;
+  static const PersonalityService _personality = PersonalityService();
 
   @override
   Widget build(BuildContext context) {
@@ -87,57 +90,74 @@ class MemoryDetailContent extends StatelessWidget {
     final people =
         entities.where((entity) => entity.type == EntityType.person).toList();
 
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          memory.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 12),
-        _DetailRow(label: 'Tip', value: memory.classification.label),
-        _DetailRow(
-          label: 'Originalno besedilo',
-          value: memory.originalText?.isNotEmpty == true
-              ? memory.originalText!
-              : 'Ni podatka',
-        ),
-        _DetailRow(
-          label: 'Datum in čas',
-          value: dateTime.isEmpty ? 'Ni podatka' : dateTime,
-        ),
-        const SizedBox(height: 8),
-        Text('Povezane osebe', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        if (people.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: people
-                .map((entity) => Chip(label: Text(entity.displayName)))
-                .toList(),
-          ),
-        const SizedBox(height: 24),
-        Text('Povezani spomini',
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        if (relatedMemories.isEmpty)
-          const Text('Ta spomin še nima povezav.')
-        else
-          ...relatedMemories.map(
-            (related) => Card(
-              child: ListTile(
-                leading: const Icon(Icons.hub_outlined),
-                title: Text(related.title),
-                subtitle: Text(
-                  related.originalText?.isNotEmpty == true
-                      ? related.originalText!
-                      : related.classification.label,
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            Text(
+              memory.title,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _DetailRow(
+                        label: 'Tip', value: memory.classification.label),
+                    _DetailRow(
+                      label: 'Originalno besedilo',
+                      value: memory.originalText?.isNotEmpty == true
+                          ? memory.originalText!
+                          : 'Ni podatka',
+                    ),
+                    _DetailRow(
+                      label: 'Datum in čas',
+                      value: dateTime.isEmpty ? 'Ni podatka' : dateTime,
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-      ],
+            const SizedBox(height: 8),
+            Text('Povezane osebe',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (people.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: people
+                    .map((entity) => Chip(label: Text(entity.displayName)))
+                    .toList(),
+              ),
+            const SizedBox(height: 24),
+            Text('Povezani spomini',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (relatedMemories.isEmpty)
+              Text(_personality.noUsefulMemories)
+            else
+              ...relatedMemories.map(
+                (related) => Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.hub_outlined),
+                    title: Text(related.title),
+                    subtitle: Text(
+                      related.originalText?.isNotEmpty == true
+                          ? related.originalText!
+                          : related.classification.label,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
