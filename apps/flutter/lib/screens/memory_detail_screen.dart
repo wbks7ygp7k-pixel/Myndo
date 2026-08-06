@@ -5,6 +5,7 @@ import '../models/memory_item.dart';
 import '../services/memory_service.dart';
 import '../services/personality_service.dart';
 import '../theme/app_spacing.dart';
+import 'person_detail_screen.dart';
 
 class MemoryDetailScreen extends StatefulWidget {
   const MemoryDetailScreen({
@@ -61,6 +62,14 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
             memory: widget.memory,
             entities: snapshot.data!.entities,
             relatedMemories: snapshot.data!.related,
+            onPersonTap: (person) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PersonDetailScreen(
+                  person: person,
+                  memoryService: _memoryService,
+                ),
+              ),
+            ),
           );
         },
       ),
@@ -74,11 +83,13 @@ class MemoryDetailContent extends StatelessWidget {
     required this.memory,
     required this.entities,
     required this.relatedMemories,
+    this.onPersonTap,
   });
 
   final MemoryItem memory;
   final List<EntityNode> entities;
   final List<MemoryItem> relatedMemories;
+  final ValueChanged<EntityNode>? onPersonTap;
   static const PersonalityService _personality = PersonalityService();
 
   @override
@@ -132,7 +143,14 @@ class MemoryDetailContent extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: people
-                    .map((entity) => Chip(label: Text(entity.displayName)))
+                    .map(
+                      (entity) => ActionChip(
+                        avatar: const Icon(Icons.person_outline, size: 16),
+                        label: Text(entity.displayName),
+                        tooltip: 'Odpri profil osebe ${entity.displayName}',
+                        onPressed: () => onPersonTap?.call(entity),
+                      ),
+                    )
                     .toList(),
               ),
             const SizedBox(height: 24),

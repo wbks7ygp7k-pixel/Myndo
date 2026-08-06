@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../models/classification.dart';
 import '../models/memory_item.dart';
+import '../models/entity_node.dart';
 import '../models/search_result.dart';
 import '../services/memory_search_service.dart';
 import '../services/memory_service.dart';
 import '../services/personality_service.dart';
+import '../services/person_profile_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_spacing.dart';
 import 'memory_detail_screen.dart';
+import 'person_detail_screen.dart';
 
 class MemoryScreen extends StatefulWidget {
   const MemoryScreen({super.key});
@@ -22,11 +25,14 @@ class _MemoryScreenState extends State<MemoryScreen> {
   static const PersonalityService _personality = PersonalityService();
   final MemoryService _memory = MemoryService.instance;
   late final MemorySearchService _search = MemorySearchService(_memory.graph);
+  late final PersonProfileService _profiles =
+      PersonProfileService(_memory.database);
   final TextEditingController _searchController = TextEditingController();
 
   List<MemoryItem> _memories = [];
   List<MemoryItem> _filtered = [];
   List<SearchResult> _results = [];
+  List<EntityNode> _peopleResults = [];
   Classification? _selectedClassification;
   bool _loading = true;
   bool _searching = false;
@@ -60,10 +66,14 @@ class _MemoryScreenState extends State<MemoryScreen> {
     final generation = ++_searchGeneration;
     if (query.isNotEmpty) {
       setState(() => _searching = true);
-      final results = await _search.search(query);
+      final values = await Future.wait([
+        _profiles.searchPeople(query),
+        _search.search(query),
+      ]);
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
-        _results = results.where((result) {
+        _peopleResults = values[0] as List<EntityNode>;
+        _results = (values[1] as List<SearchResult>).where((result) {
           return _selectedClassification == null ||
               result.type == _selectedClassification!.name;
         }).toList();
@@ -74,6 +84,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
 
     setState(() {
       _results = [];
+      _peopleResults = [];
       _searching = false;
       _filtered = _memories.where((memory) {
         return _selectedClassification == null ||
@@ -179,7 +190,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
   Widget _buildResults() {
     if (_searching) return const Center(child: CircularProgressIndicator());
     final hasQuery = _searchController.text.trim().isNotEmpty;
-    final itemCount = hasQuery ? _results.length : _filtered.length;
+    final itemCount =
+        hasQuery ? _peopleResults.length + _results.length : _filtered.length;
     if (itemCount == 0) {
       return Center(
         child: Text(
@@ -195,7 +207,14 @@ class _MemoryScreenState extends State<MemoryScreen> {
       itemCount: itemCount,
       itemBuilder: (context, index) {
         if (hasQuery) {
-          final result = _results[index];
+          if (index < _peopleResults.length) {
+            final person = _peopleResults[index];
+            return PersonSearchResultCard(
+              person: person,
+              onTap: () => _openPerson(person),
+            );
+          }
+          final result = _results[index - _peopleResults.length];
           final memory = _memories.firstWhere(
             (memory) => memory.id == result.memoryId,
           );
@@ -270,6 +289,40 @@ class _MemoryScreenState extends State<MemoryScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => MemoryDetailScreen(memory: memory),
+      ),
+    );
+  }
+
+  void _openPerson(EntityNode person) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PersonDetailScreen(person: person),
+      ),
+    );
+  }
+}
+
+class PersonSearchResultCard extends StatelessWidget {
+  const PersonSearchResultCard({
+    super.key,
+    required this.person,
+    required this.onTap,
+  });
+
+  final EntityNode person;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const ValueKey('person-search-result'),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: ListTile(
+        onTap: onTap,
+        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+        title: Text(person.displayName),
+        subtitle: Text('${person.mentionCount} povezanih spominov'),
+        trailing: const Icon(Icons.chevron_right),
       ),
     );
   }

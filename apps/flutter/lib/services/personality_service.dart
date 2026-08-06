@@ -1,5 +1,6 @@
 import '../models/action_draft.dart';
 import '../models/memory_item.dart';
+import '../models/person_profile.dart';
 import '../models/reasoning_insight.dart';
 
 class PersonalityService {
@@ -31,6 +32,34 @@ class PersonalityService {
       'Myndo tega trenutno ni mogel razumeti. Poskusi znova.';
   String get saveUnavailable => 'Shranjevanje ni uspelo. Poskusi znova.';
   String get voiceUnavailable => 'Glasovni vnos se ni odprl. Poskusi znova.';
+
+  String personSummary(
+    PersonProfile profile, {
+    required int maximumMentionCount,
+  }) {
+    if (profile.memoryCount > 0 &&
+        profile.person.mentionCount >= maximumMentionCount) {
+      return '${profile.name} je ena izmed oseb, ki jih najpogosteje omenjaš.';
+    }
+    final allEvents =
+        profile.memories.where((memory) => memory.type == 'event');
+    final allPreferences = profile.memories.where(
+      (memory) => memory.type == 'preference' || memory.type == 'memory',
+    );
+    if (allEvents.length > allPreferences.length && allEvents.isNotEmpty) {
+      final hasBirthday = allEvents.any((event) {
+        final text = '${event.title} ${event.originalText ?? ''}'.toLowerCase();
+        return text.contains('rojstni');
+      });
+      final context =
+          hasBirthday ? 'v povezavi z rojstnimi dnevi' : 'v povezavi z dogodki';
+      return '${_accusative(profile.name)} največkrat omenjaš $context.';
+    }
+    if (allPreferences.isNotEmpty) {
+      return 'O ${profile.name} si si zapomnil nekaj osebnih podrobnosti.';
+    }
+    return '${profile.name} se pojavlja v ${profile.memoryCount} ${_memoryWord(profile.memoryCount)}.';
+  }
 
   String todayEvent(MemoryItem memory) =>
       '📅 Danes imaš ${_lowerFirst(memory.title)}${_time(memory.time)}.';
@@ -126,6 +155,15 @@ class PersonalityService {
       r'\b(moram|moraš|kupi|kupiti|opomni|spomni me|pokliči|naredi|oddaj|grem|imam)\b',
     ).hasMatch(normalized);
   }
+
+  static String _accusative(String name) {
+    if (name.toLowerCase().endsWith('a')) {
+      return '${name.substring(0, name.length - 1)}o';
+    }
+    return name;
+  }
+
+  static String _memoryWord(int count) => count == 1 ? 'spominu' : 'spominih';
 
   static String _sentence(String value) {
     final trimmed = value.trim();

@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myndo/models/action_draft.dart';
 import 'package:myndo/models/memory_item.dart';
 import 'package:myndo/models/reasoning_insight.dart';
+import 'package:myndo/models/entity_node.dart';
+import 'package:myndo/models/person_profile.dart';
 import 'package:myndo/services/personality_service.dart';
 
 void main() {
@@ -139,5 +141,63 @@ void main() {
       ReasoningInsightType.preference,
       ReasoningInsightType.relatedFact,
     ]);
+  });
+
+  test('lokalno sestavi povzetek pogosto omenjene osebe', () {
+    final ana = EntityNode()
+      ..displayName = 'Ana'
+      ..normalizedName = 'ana'
+      ..type = EntityType.person
+      ..mentionCount = 4;
+    final memory = MemoryItem()
+      ..title = 'Vijolična'
+      ..type = 'preference';
+    final profile = PersonProfile(
+      person: ana,
+      memories: [memory],
+      firstMentioned: DateTime(2026),
+      lastMentioned: DateTime(2026),
+      importance: 1,
+      currentKnowledge: const [],
+      preferences: [memory],
+      events: const [],
+      openActions: const [],
+      relatedPeople: const [],
+      recentMemories: [memory],
+    );
+
+    expect(
+      personality.personSummary(profile, maximumMentionCount: 4),
+      'Ana je ena izmed oseb, ki jih najpogosteje omenjaš.',
+    );
+  });
+
+  test('povzetek uporabi dejanski kontekst rojstnih dni', () {
+    final ana = EntityNode()
+      ..displayName = 'Ana'
+      ..normalizedName = 'ana'
+      ..type = EntityType.person
+      ..mentionCount = 2;
+    final birthday = MemoryItem()
+      ..title = 'Anin rojstni dan'
+      ..type = 'event';
+    final profile = PersonProfile(
+      person: ana,
+      memories: [birthday],
+      firstMentioned: DateTime(2026),
+      lastMentioned: DateTime(2026),
+      importance: 1,
+      currentKnowledge: const [],
+      preferences: const [],
+      events: [birthday],
+      openActions: const [],
+      relatedPeople: const [],
+      recentMemories: [birthday],
+    );
+
+    expect(
+      personality.personSummary(profile, maximumMentionCount: 5),
+      'Ano največkrat omenjaš v povezavi z rojstnimi dnevi.',
+    );
   });
 }

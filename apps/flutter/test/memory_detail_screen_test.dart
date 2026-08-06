@@ -42,7 +42,7 @@ void main() {
     expect(find.text('Spomin'), findsOneWidget);
     expect(find.text('Zapomni si, da ima Ana rada vijolično.'), findsOneWidget);
     expect(find.text('2026-08-07 · 15:00'), findsOneWidget);
-    expect(find.widgetWithText(Chip, 'Ana'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Ana'), findsOneWidget);
     expect(find.text('Povezani spomini'), findsOneWidget);
     expect(find.text('Rojstni dan'), findsOneWidget);
   });
